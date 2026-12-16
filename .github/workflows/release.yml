@@ -1,0 +1,216 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.0.0)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark as prerelease'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, Package & Publish Windows Release
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      INPUT_TAG: ${{ inputs.tag }}
+      INPUT_PRERELEASE: ${{ inputs.prerelease }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure NuGet cache path
+        shell: pwsh
+        run: |
+          "NUGET_PACKAGES=$env:RUNNER_TEMP\nuget-packages" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\nuget-packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', 'src/**/*.csproj', 'tests/**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Resolve and validate release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $env:INPUT_TAG } else { $env:GITHUB_REF_NAME }
+          if ([string]::IsNullOrWhiteSpace($tag) -or $tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid release tag '$tag'. Expected SemVer format such as v2.0.0 or v2.0.0-beta.1."
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Release tag: $tag"
+
+      - name: Restore solution
+        shell: pwsh
+        run: |
+          dotnet restore FitnessHome.slnx --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Audit NuGet packages for vulnerabilities
+        shell: pwsh
+        run: |
+          $output = dotnet list FitnessHome.slnx package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Host $output
+          if ($LASTEXITCODE -ne 0) {
+            throw "dotnet list package failed with exit code $LASTEXITCODE."
+          }
+          if ($output -match 'has the following vulnerable packages') {
+            throw 'Vulnerable NuGet packages detected. Upgrade them in Directory.Packages.props.'
+          }
+
+      - name: Build Release & run xUnit tests
+        shell: pwsh
+        run: |
+          dotnet build FitnessHome.slnx -c Release --no-restore --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test FitnessHome.slnx -c Release --no-build --nologo --verbosity normal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish and package Demo & Production archives
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $demoDir = 'artifacts/demo-win-x64'
+          $prodDir = 'artifacts/prod-win-x64'
+          $releaseDir = 'artifacts/release'
+          $csproj = 'src/FitnessHome.Desktop/FitnessHome.Desktop.csproj'
+
+          New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
+
+          # 1. Self-contained Portable Demo (SQLite)
+          dotnet publish $csproj -p:PublishProfile=Demo-win-x64 -o $demoDir --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $demoSettings = Get-Content -Path "$demoDir/appsettings.json" -Raw | ConvertFrom-Json
+          if ($demoSettings.Database.Provider -ne 'Sqlite') {
+            throw "Demo package Database.Provider must be 'Sqlite', got '$($demoSettings.Database.Provider)'."
+          }
+          foreach ($forbidden in @('appsettings.Demo.json', 'appsettings.Development.json', 'appsettings.Development.local.json')) {
+            if (Test-Path "$demoDir/$forbidden") {
+              throw "Forbidden file leaked into Demo package: $forbidden"
+            }
+          }
+          if (Get-ChildItem -Path $demoDir -Filter '*.pdb' -Recurse) {
+            throw 'Unexpected .pdb file found in Demo package.'
+          }
+
+          $demoZip = "$releaseDir/FitnessHome-Demo-win-x64.zip"
+          Compress-Archive -Path "$demoDir/*" -DestinationPath $demoZip -CompressionLevel Optimal -Force
+
+          # 2. Framework-dependent Production package (SQL Server Express default + deploy/)
+          dotnet publish $csproj -p:PublishProfile=Production-win-x64 -o $prodDir --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $prodSettings = Get-Content -Path "$prodDir/appsettings.json" -Raw | ConvertFrom-Json
+          $prodProvider = if ($null -ne $prodSettings.Database.PSObject.Properties['Provider']) { [string]$prodSettings.Database.Provider } else { 'SqlServer' }
+          if ($prodProvider -ieq 'Sqlite') {
+            throw 'Production package must not default to Sqlite.'
+          }
+          if ($prodSettings.Database.AuthMode -ne 'Windows') {
+            throw "Production package Database.AuthMode must be 'Windows', got '$($prodSettings.Database.AuthMode)'."
+          }
+          foreach ($forbidden in @('appsettings.Demo.json', 'appsettings.Development.json', 'appsettings.Development.local.json')) {
+            if (Test-Path "$prodDir/$forbidden") {
+              throw "Forbidden file leaked into Production package: $forbidden"
+            }
+          }
+          if (Get-ChildItem -Path $prodDir -Filter '*.pdb' -Recurse) {
+            throw 'Unexpected .pdb file found in Production package.'
+          }
+
+          Copy-Item -Path 'deploy' -Destination "$prodDir/deploy" -Recurse -Force
+
+          $prodZip = "$releaseDir/FitnessHome-Production-win-x64.zip"
+          Compress-Archive -Path "$prodDir/*" -DestinationPath $prodZip -CompressionLevel Optimal -Force
+
+          # 3. SHA-256 checksums
+          $checksumLines = foreach ($file in @($demoZip, $prodZip)) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path -Leaf $file
+            "$hash  $name"
+          }
+          $checksumPath = "$releaseDir/SHA256SUMS.txt"
+          [System.IO.File]::WriteAllText($checksumPath, ($checksumLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          Get-Content -Path $checksumPath
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $tag = $env:RELEASE_TAG
+          $assets = @(
+            'artifacts/release/FitnessHome-Demo-win-x64.zip',
+            'artifacts/release/FitnessHome-Production-win-x64.zip',
+            'artifacts/release/SHA256SUMS.txt'
+          )
+
+          $releaseExists = $false
+          & gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            $releaseExists = $true
+          }
+
+          if ($releaseExists) {
+            Write-Host "Release $tag already exists. Updating assets..."
+            & gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          else {
+            $ghArgs = @(
+              'release', 'create', $tag,
+              @assets,
+              '--title', "FitnessHome $tag",
+              '--generate-notes'
+            )
+
+            if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+              $ghArgs += @('--target', $env:GITHUB_SHA)
+            }
+            else {
+              $ghArgs += '--verify-tag'
+            }
+
+            if ($env:INPUT_PRERELEASE -eq 'true' -or $tag -match '-') {
+              $ghArgs += '--prerelease'
+            }
+
+            Write-Host "Creating GitHub Release $tag..."
+            & gh @ghArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

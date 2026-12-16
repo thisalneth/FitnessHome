@@ -1,0 +1,75 @@
+---
+// Radial lime spotlight and 80px grid backdrop scoped to the landing hero.
+---
+
+<div class="fh-hero-grid-bg" aria-hidden="true">
+  <div class="fh-hero-grid-glow"></div>
+  <div class="fh-hero-grid-lines"></div>
+  <div class="fh-hero-grid-fade"></div>
+</div>
+
+<style>
+  .fh-hero-grid-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background-color: var(--fh-canvas);
+  }
+
+  .fh-hero-grid-glow {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      circle 560px at 50% 200px,
+      rgba(161, 210, 0, 0.36) 0%,
+      rgba(161, 210, 0, 0.14) 48%,
+      transparent 100%
+    );
+  }
+
+  .fh-hero-grid-lines {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(214, 255, 77, 0.032) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(214, 255, 77, 0.032) 1px, transparent 1px);
+    background-size: 80px 80px;
+  }
+
+  .fh-hero-grid-fade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      transparent 78%,
+      var(--fh-canvas) 100%
+    );
+  }
+
+  @media (max-width: 960px) {
+    .fh-hero-grid-bg {
+      bottom: auto;
+      height: 100vh;
+      height: 100svh;
+    }
+
+    .fh-hero-grid-glow {
+      background: radial-gradient(
+        circle 250px at 50% 175px,
+        rgba(161, 210, 0, 0.28) 0%,
+        rgba(161, 210, 0, 0.09) 46%,
+        transparent 100%
+      );
+    }
+
+    .fh-hero-grid-fade {
+      background: linear-gradient(
+        to bottom,
+        transparent 72%,
+        var(--fh-canvas) 100%
+      );
+    }
+  }
+</style>

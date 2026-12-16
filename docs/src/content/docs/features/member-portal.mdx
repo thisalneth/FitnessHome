@@ -1,0 +1,65 @@
+---
+title: Member portal
+description: Member dashboard metrics, 7-day class schedule, plan renewals, paginated payment history, Contact Us messaging, and profile management.
+---
+
+import ScreenshotFigure from '../../../components/ScreenshotFigure.astro';
+import memberDashboardShot from '../../../../images/member-dashboard.png';
+import memberMembershipShot from '../../../../images/member-membership.png';
+import memberContactUsShot from '../../../../images/member-contact-us.png';
+
+The Member portal (`MemberArea`) gives every gym member a focused dark workspace with five sidebar sections plus a top-right profile view.
+
+## Dashboard
+
+Displays the member's profile summary, active membership plan, height (`cm`), weight (`kg`), and four physiological metric cards:
+
+- **Daily Calorie Goal:** Member's target intake in `kcal`.
+- **Basal Metabolic Rate (BMR):** Resting calorie expenditure computed with the Mifflin-St Jeor equation.
+- **Lean Body Mass (LBM):** Estimated lean percentage (`100 - BFP`).
+- **Body Fat Percentage (BFP):** Deurenberg BMI-based estimate.
+
+Below the metrics, **Today's Schedule** lists up to three sessions for the member's plan and group with live `Attended`, `Absent`, or `No Information` badges.
+
+<ScreenshotFigure
+  src={memberDashboardShot}
+  alt="FitnessHome Member Dashboard showing Today's Schedule, four physiological metric cards, and the Profile summary card"
+  caption="Member Dashboard showing Today's Schedule, the four metric cards (Daily Calorie Goal, BMR, LBM, and BFP), and the Profile summary card for a newly registered member on the Individual tier."
+/>
+
+## Weekly schedule
+
+Displays Monday through Sunday date cards that refresh automatically on load. Clicking any day queries `IScheduleService.GetMemberScheduleForDateAsync` with cancellation protection so rapid clicks never render stale rows.
+
+## Membership and self-service renewals
+
+Shows the member's active tier, monthly fee, expiry date (`Expires On`), and remaining days alongside a browsable catalog of all membership plans.
+
+- Renewing the **same active plan** extends `PlanExpiry` from the later of today or the current expiry date and preserves the member's existing 24-member group.
+- Switching to a **different plan** removes prior group rows and atomically places the member into the first group with fewer than 24 members on the new tier.
+- On the renewal payment tab (`MembershipPayment`), Development builds include a **Use a demo card** link below the card fields so testers can populate a simulated Visa or MasterCard in one click.
+
+<ScreenshotFigure
+  src={memberMembershipShot}
+  alt="Member Membership tab showing the active Individual tier, expiry date, Renew Plan button, and Couple and Family plans"
+  caption="Membership tab displaying the active Individual tier (4,500 LKR per month, 31 days remaining), the Renew Plan action, and adjacent Couple and Family tiers."
+/>
+
+## Payments history
+
+Loads receipts via server-side pagination (`12` rows per page) through `IPaymentService.GetMemberTransactionsPageAsync`, displaying formatted reference IDs (`VISA_1`, `CASH_2`), dates, LKR amounts, remarks, and color-coded status pills (`Success`, `Pending`, `Failed`).
+
+## Contact Us (inquiries and trainer feedback)
+
+- **Send Message:** Routes inquiries directly to either the member's **Trainer** or the **Administrator** via `IInquiryService.SubmitAsync` and confirms delivery with `MessageSent`.
+- **Provide Feedback:** Submits concise coaching feedback (up to 200 characters) to the lead trainer for the member's active plan.
+
+<ScreenshotFigure
+  src={memberContactUsShot}
+  alt="Member Contact Us tab showing the Send Message inquiry form on top and Share Your Feedback below"
+  caption="Contact Us tab showing Send Message (Trainer or Admin toggle, subject, and message body) at the top and Share Your Feedback below."
+/>
+
+## Profile view
+
+Lets members update their 10-digit phone number, address (up to 255 characters), emergency contact details, and password (enforcing the 8 to 64 character policy and revoking other device sessions on change), plus clean logout.

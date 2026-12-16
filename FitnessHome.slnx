@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="docs/README.md" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/FitnessHome.Core/FitnessHome.Core.csproj" />
+    <Project Path="src/FitnessHome.Infrastructure/FitnessHome.Infrastructure.csproj" />
+    <Project Path="src/FitnessHome.Desktop/FitnessHome.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FitnessHome.Tests/FitnessHome.Tests.csproj" />
+  </Folder>
+</Solution>

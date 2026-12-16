@@ -1,0 +1,135 @@
+---
+interface Props {
+  href: string;
+  label: string;
+  className?: string;
+}
+
+const { href, label, className = '' } = Astro.props;
+
+const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
+const graphemes = Array.from(segmenter.segment(label), (part) => part.segment);
+---
+
+<a href={href} class:list={[className]} data-letter-flip>
+  <span class="fh-sr-only">{label}</span>
+  <span class="fh-flip-root" aria-hidden="true" data-flip-root data-flip-key="0">{graphemes.map((char, index) => (<span class="fh-flip-mask"><span class="fh-flip-track" style={`--letter-flip-delay: ${index * 30}ms;`}><span class="fh-flip-char">{char}</span><span class="fh-flip-clone" aria-hidden="true">{char}</span></span></span>))}</span>
+</a>
+
+<script>
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  document.querySelectorAll<HTMLAnchorElement>('a[data-letter-flip]').forEach((link) => {
+    if (link.dataset.flipBound === 'true') return;
+    link.dataset.flipBound = 'true';
+
+    let root = link.querySelector<HTMLElement>('[data-flip-root]');
+    if (!root) return;
+
+    let flipKey = 0;
+
+    const hasActiveAnimation = () => {
+      if (!root) return false;
+      return root
+        .getAnimations({ subtree: true })
+        .some((animation) => animation.playState === 'pending' || animation.playState === 'running');
+    };
+
+    const triggerFlip = () => {
+      if (!root || reducedMotionQuery.matches || hasActiveAnimation()) return;
+
+      flipKey += 1;
+      const nextRoot = root.cloneNode(true) as HTMLElement;
+      nextRoot.dataset.flipKey = String(flipKey);
+      nextRoot.classList.add('is-flipping');
+      root.replaceWith(nextRoot);
+      root = nextRoot;
+    };
+
+    const clearFlip = () => {
+      root?.classList.remove('is-flipping');
+    };
+
+    link.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'touch') return;
+      triggerFlip();
+    });
+
+    link.addEventListener('pointerleave', (event) => {
+      if (event.pointerType === 'touch') return;
+      clearFlip();
+    });
+
+    link.addEventListener('focus', () => {
+      if (link.matches(':focus-visible')) {
+        triggerFlip();
+      }
+    });
+
+    link.addEventListener('blur', () => {
+      clearFlip();
+    });
+  });
+</script>
+
+<style>
+  .fh-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .fh-flip-root {
+    display: inline-block;
+    white-space: pre;
+    line-height: 1.2;
+    letter-spacing: normal;
+  }
+
+  .fh-flip-mask {
+    display: inline-block;
+    clip-path: inset(0 -0.15em);
+    vertical-align: bottom;
+  }
+
+  .fh-flip-track {
+    position: relative;
+    display: inline-block;
+  }
+
+  .fh-flip-char {
+    display: inline-block;
+  }
+
+  .fh-flip-clone {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    display: inline-block;
+  }
+
+  @keyframes letter-flip {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-100%);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .fh-flip-root.is-flipping .fh-flip-track {
+      animation-name: letter-flip;
+      animation-duration: 400ms;
+      animation-timing-function: cubic-bezier(0.8, 0, 0.4, 1);
+      animation-fill-mode: both;
+      animation-delay: var(--letter-flip-delay, 0ms);
+    }
+  }
+</style>

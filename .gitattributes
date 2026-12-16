@@ -3,6 +3,14 @@
 ###############################################################################
 * text=auto
 
+# Keep Windows launchers on CRLF so double-click runs work after any clone.
+*.cmd text eol=crlf
+
+# Keep shell scripts and Docker Compose files on LF for Linux container compatibility.
+*.sh text eol=lf
+compose.yaml text eol=lf
+.env.example text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

@@ -1,0 +1,72 @@
+---
+title: Administrator portal
+description: Facility dashboard KPIs, Member and Trainer CRUD, Membership Plan editor, Cash payment settlement, and Administrator inquiry inbox.
+---
+
+import ScreenshotFigure from '../../../components/ScreenshotFigure.astro';
+import adminDashboardShot from '../../../../images/admin-dashboard.png';
+import adminMembersShot from '../../../../images/admin-members.png';
+import adminPlansShot from '../../../../images/admin-plans.png';
+import adminPaymentsShot from '../../../../images/admin-payments.png';
+
+The Administrator portal (`AdminArea`) provides seven sidebar sections (`Dashboard`, `Members`, `Trainers`, `Plans`, `Payments`, `Inquiries`, `Backups`) and a self-service `Profile` view.
+
+## Dashboard
+
+Displays daily unique member attendance, current-month collected revenue (`PaymentStatus.Success` only), active member count, session start time, and today's full facility class schedule across all trainers.
+
+<ScreenshotFigure
+  src={adminDashboardShot}
+  alt="Administrator Dashboard showing FitnessHome Admin A001, daily attendance, monthly revenue in LKR, active member count, and Daily Schedule"
+  caption="Administrator Dashboard showing FitnessHome Admin (A001), daily attendance, 14,400 LKR monthly collected revenue, 3 active members, session start time, and today's facility schedule."
+/>
+
+## Members directory
+
+Searchable, paginated directory (`M001`, name, email, or phone) with inline editing for contact details and membership plan reassignment (automatically updating 24-member group placement), one-click **Toggle Active** (which immediately revokes active DPAPI sessions when disabled), and **Reset Password**.
+
+<ScreenshotFigure
+  src={adminMembersShot}
+  alt="Administrator Members tab showing the dark DataGridView with FitnessHome Member M001 selected and populated in the bottom editor"
+  caption="Members directory showing the searchable member grid, Toggle Active and Reset Password buttons, and the bottom edit panel populated for FitnessHome Member (M001)."
+/>
+
+## Trainers roster
+
+Lists all coaches with assigned plan counts, salary, specialization, and active status. Administrators can create new trainer accounts (`+ New Trainer`, creating both `trainers` and `accounts` atomically), edit existing profiles, or toggle active status.
+
+## Membership plans and benefits
+
+Side-by-side plan catalog and editor. Administrators can create new tiers, adjust monthly LKR fees, reassign the lead trainer, edit multi-line bullet benefits, or delete unused tiers. Every save or delete invalidates `IMemoryCache` immediately so onboarding and member views see updated pricing right away.
+
+<ScreenshotFigure
+  src={adminPlansShot}
+  alt="Administrator Membership Plans tab showing six seeded tiers on the left and the Individual plan editor on the right"
+  caption="Plans tab displaying all six seeded membership tiers on the left alongside the fee, lead trainer (T001), and bullet benefits editor for the selected Individual tier on the right."
+/>
+
+## Payments and cash settlement
+
+Displays the paginated facility transaction ledger with a status filter (`All Statuses`, `Pending`, `Success`, `Failed`). Front-desk admins can settle **Pending** cash payments to **Success** (immediately counting them in monthly collected revenue) or mark them **Failed**.
+
+<ScreenshotFigure
+  src={adminPaymentsShot}
+  alt="Administrator Payments tab showing transaction ledger rows, status filter dropdown, Settle Cash (Paid), and Mark Failed buttons"
+  caption="Payments & Cash Settlement tab displaying VISA_1 and VISA_3 (Success) alongside CASH_2 (Pending), with status filtering and Settle Cash (Paid) / Mark Failed actions."
+/>
+
+## Inquiries inbox
+
+Displays all member inquiries routed to the Administrator from `ContactUs`, allowing staff to write a reply and resolve tickets inline.
+
+## Backups and recovery
+
+Provides production-ready database backup and restore directly inside the Admin portal for both **SQLite (Demo/Portable)** and **local SQL Server Express** deployments:
+
+- **Status summary strip:** Displays the active database engine and target, timestamp/size/verification status of the latest backup, and storage folder controls (**Open** / **Folder**).
+- **Verified `.zip` archives:** **Create Backup** captures a consistent database snapshot (SQLite online `BackupDatabase` API + `PRAGMA integrity_check`, or SQL Server `BACKUP DATABASE ... WITH INIT, CHECKSUM` + `RESTORE VERIFYONLY`), computes a streaming **SHA-256** checksum, writes `manifest.json`, and atomically commits the archive via `.tmp` rename. Optional notes are saved in the manifest.
+- **Integrity verification & legacy compatibility:** **Verify** extracts to an isolated temp directory with Zip-Slip path-traversal and size guards, validates the SHA-256 checksum, checks provider compatibility, and verifies database integrity. Legacy `.zip` archives created by `deploy/Backup-Database.ps1` are listed and verifiable as **Legacy** archives.
+- **Safe restore workflow:** **Restore...** and **Import...** always verify the archive first, open a dark confirmation modal displaying full metadata, optionally create an automatic **pre-restore safety backup** (enabled by default), swap/restore atomically (with `.rollback` recovery on SQLite and `SINGLE_USER` / `MULTI_USER` guards on SQL Server), invalidate `IMemoryCache`, verify database health, and prompt a clean re-login so accounts and sessions are fresh.
+- **Retention, export, and delete:** Configurable retention days automatically prune only expired FitnessHome archives (never safety backups or unrelated files). **Export...** copies a verified archive to an external/off-site folder, and **Delete** removes selected archives strictly within the active backup directory.
+
+See the [Backups and disaster recovery runbook](/runbooks/backups-and-recovery/) for SQL Server Express least-privilege permissions (`-EnableInAppBackups`), remote/Docker SQL Server notes, and nightly Windows Scheduled Task setup.

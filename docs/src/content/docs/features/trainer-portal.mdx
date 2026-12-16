@@ -1,0 +1,72 @@
+---
+title: Trainer portal
+description: Trainer dashboard, weekly schedule, Add Class creator, attendance check-ins, physiological assessments, feedback and inquiries inbox, and profile editing.
+---
+
+import ScreenshotFigure from '../../../components/ScreenshotFigure.astro';
+import addClassShot from '../../../../images/trainer-add-class.png';
+import attendanceShot from '../../../../images/trainer-attendance.png';
+import assessmentsShot from '../../../../images/trainer-assessments.png';
+import feedbacksShot from '../../../../images/trainer-feedbacks.png';
+
+The Trainer portal (`TrainerArea`) equips coaches with five sidebar views (`Dashboard`, `Schedule`, `Attendance`, `Assessments`, `Feedbacks`) and a self-service `Profile` view.
+
+## Dashboard
+
+Shows the trainer's ID (`T001`), specialization, hire date, an **Edit** shortcut to `ProfileView`, today's assigned classes with enrolled group counts and live status badges (`Not Started`, `In Progress`, `Finished`, `Canceled`), and the two newest member feedback cards.
+
+## Weekly schedule and Add Class
+
+Trainers browse Monday through Sunday schedules and click **Add Item** to open `AddClass`:
+
+- Cycles through every active membership plan and 24-member group (`Individual Plan - Group 1 (1/24)`).
+- Validates class name, date (`YYYY-MM-DD`), and 24-hour start/end times (`HH:MM`).
+- Prevents double-booking by checking for overlapping non-canceled classes for the same trainer on that date.
+
+<ScreenshotFigure
+  src={addClassShot}
+  alt="Trainer Add Class form showing class name, 24-hour start and end times, date, and group selector"
+  caption="Add Class view opened from Schedule -> Add Item, showing the Mobility & Core class details, 24-hour time inputs (15:00 to 19:00), date, and Individual Plan - Group 1 (2/24) group selector."
+/>
+
+## Attendance check-ins
+
+Trainers look up any member by formatted ID (`M001`) or numeric ID (`1`) with Enter-key search, then mark each of today's classes **Attended** or **Absent**. `IAttendanceService.MarkAttendanceAsync` upserts on the unique `(member_id, class_id, attendance_date)` index so repeated clicks update the existing record cleanly without duplicates.
+
+<ScreenshotFigure
+  src={attendanceShot}
+  alt="Trainer Attendance tab after searching M001 showing today's scheduled class with Attended and Absent buttons"
+  caption="Attendance tab after searching M001 (FitnessHome Member), listing today's Mobility & Core session with its status badge and Attended/Absent mark buttons."
+/>
+
+## Physiological assessments
+
+Coaches look up a member by ID (`M001` or `1`) and review their current body metrics alongside a live **Weight delta** against the previous recorded snapshot (`-3 kg` in the demo profile below).
+
+The workspace groups everything needed for a floor check-in onto one screen:
+
+- **Four physiological metric cards:** **Daily Calorie Goal** (`kcal`), **Basal Metabolic Rate (BMR)** calculated with the Mifflin-St Jeor equation, **Lean Body Mass (LBM)** (`100 - BFP`), and **Body Fat Percentage (BFP)** estimated from Deurenberg BMI math.
+- **Activity Level selector:** Five training-volume tiers (`Sedentary`, `Lightly Active`, `Moderately Active`, `Very Active`, and `Super Active`) used to derive TDEE targets.
+- **Editable measurement bar:** Height (`80-250 cm`), weight (`25-300 kg`), and daily calorie goal (`800-8000 kcal`) inputs paired with the member's active plan label.
+
+Clicking **Update** writes both the live `member_assessments` row and an immutable snapshot in `member_assessment_history` so coaches and members can track weight changes over time.
+
+<ScreenshotFigure
+  src={assessmentsShot}
+  alt="Trainer Assessments tab for FitnessHome Member M001 showing Weight delta, Daily Calorie Goal, BMR, LBM, BFP, Activity Level, and measurements"
+  caption="Assessments workspace for FitnessHome Member (M001) showing a -3 kg weight delta, 2750 kcal goal, 1779 kcal BMR, 78.1% LBM, 21.9% BFP, Very Active tier, 82 kg weight, and 183 cm height."
+/>
+
+## Feedback and inquiries inbox
+
+The **Feedbacks** tab combines a full table of member feedback with a **Direct Member Inquiries** inbox where coaches can select any open message, type a reply, and mark it **Resolved**.
+
+<ScreenshotFigure
+  src={feedbacksShot}
+  alt="Trainer Feedback & Inquiries tab showing Member Feedback on top and Direct Member Inquiries with Reply & Resolve below"
+  caption="Feedbacks tab combining the Member Feedback table on top with the Direct Member Inquiries inbox and Reply & Resolve bar below."
+/>
+
+## Trainer profile
+
+Coaches can edit their first name, last name, phone number, and address directly from `ProfileView` and save via `IStaffProfileService.UpdateTrainerProfileAsync`.

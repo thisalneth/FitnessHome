@@ -1,0 +1,167 @@
+---
+import '@fontsource/rajdhani/600.css';
+import '@fontsource/rajdhani/700.css';
+import '@fontsource/geist/400.css';
+import '@fontsource/geist/500.css';
+import '@fontsource/geist/600.css';
+import '@fontsource/geist/700.css';
+import '../styles/tailwind.css';
+import '../styles/tokens.css';
+import '../styles/landing.css';
+import '../styles/motion.css';
+
+import DownloadMenu from '../components/DownloadMenu.astro';
+import GlassNavbar from '../components/GlassNavbar.astro';
+import HeroGridBackground from '../components/HeroGridBackground.astro';
+import HeroLaptop3D from '../components/HeroLaptop3D.astro';
+import LandingSplash from '../components/LandingSplash.astro';
+import QuickStartCommands from '../components/QuickStartCommands.astro';
+import ScrollMouse from '../components/ScrollMouse';
+import ScrollRevealController from '../components/ScrollRevealController';
+import logo from '../assets/logo.png';
+import { GITHUB_URL } from '../lib/siteConfig';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<!doctype html>
+<html lang="en" data-page-load="loading">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FitnessHome | Windows Desktop Gym Management on .NET 10</title>
+    <meta
+      name="description"
+      content="Desktop gym management software for member onboarding, 24-member training groups, class schedules, attendance check-ins, physiological assessments, and billing."
+    />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <link rel="preload" as="image" href={logo.src} fetchpriority="high" />
+    <script is:inline>
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        document.documentElement.dataset.fhMotion = 'ready';
+        window.setTimeout(function () {
+          document.documentElement.removeAttribute('data-fh-motion');
+        }, 4000);
+      }
+    </script>
+    <noscript>
+      <style>
+        html[data-page-load] {
+          overflow: auto !important;
+        }
+        #fh-splash {
+          display: none !important;
+        }
+        [data-reveal] {
+          opacity: 1 !important;
+          transform: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <LandingSplash />
+    <GlassNavbar currentPath={`${base}/`} />
+    <div class="fh-scroll-progress" id="fh-scroll-progress" aria-hidden="true"></div>
+
+    <main>
+      <section class="fh-hero" data-reveal-group="above-fold">
+        <HeroGridBackground />
+        <div class="fh-container fh-hero-grid">
+          <div class="fh-hero-copy-block">
+            <div class="fh-hero-copy">
+              <h1 data-reveal="heading">
+                Run the entire gym floor from <span>one desktop app</span>.
+              </h1>
+              <p class="fh-hero-lead" data-reveal="words">
+                A Windows desktop app for managing your entire gym environment in one place.
+              </p>
+              <div class="fh-btn-row">
+                <a class="fh-btn-primary" data-reveal="cta" href={`${base}/guides/`}>Read the docs</a>
+                <DownloadMenu />
+              </div>
+            </div>
+
+            <ScrollMouse client:load className="fh-hero-scroll-cue" />
+          </div>
+
+          <div class="fh-hero-stage" data-reveal="media">
+            <HeroLaptop3D base={base} />
+          </div>
+        </div>
+        <span class="fh-hairline fh-hero-hairline" data-reveal="divider" aria-hidden="true"></span>
+      </section>
+
+      <section class="fh-section" id="quickstart" data-reveal-group="section">
+        <div class="fh-container">
+          <div class="fh-section-head">
+            <span class="fh-eyebrow" data-reveal="meta-top">Quick start</span>
+            <h2 data-reveal="heading">Run locally in under two minutes</h2>
+            <p data-reveal="words">
+              Launch zero-setup with SQLite Demo mode (seeded automatically with <code>member@fitnesshome.local</code>, trainer, and admin accounts), or switch Visual Studio profiles for local SQL Server Express and Docker SQL Server.
+            </p>
+          </div>
+
+          <QuickStartCommands />
+        </div>
+        <span class="fh-hairline fh-section-hairline" data-reveal="divider" aria-hidden="true"></span>
+      </section>
+    </main>
+
+    <footer class="fh-footer" data-reveal-group="section">
+      <div class="fh-container fh-footer-inner">
+        <a class="fh-footer-brand" data-reveal="meta-bottom" href={`${base}/`} aria-label="FitnessHome home">
+          <img src={logo.src} alt="FitnessHome" width="95" height="28" />
+        </a>
+        <div class="fh-footer-links" data-reveal="cta">
+          <a href={`${base}/guides/`}>Guides</a>
+          <a href={`${base}/features/`}>Features</a>
+          <a href={`${base}/architecture/`}>Architecture</a>
+          <a href={`${base}/runbooks/deployment/`}>Runbooks</a>
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+          <details class="fh-footer-credits" id="fh-footer-credits">
+            <summary>Credits</summary>
+            <div class="fh-footer-credits-panel">
+              3D laptop model by{' '}
+              <a href="https://sketchfab.com/3d-models/macbook-pro-m3-16-inch-2024-8e34fc2b303144f78490007d91ff57c4" target="_blank" rel="noopener noreferrer">jackbaeten</a>{' '}
+              (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC-BY 4.0</a>)
+            </div>
+          </details>
+        </div>
+      </div>
+    </footer>
+
+    <ScrollRevealController client:load />
+
+    <script>
+      const progressBar = document.getElementById('fh-scroll-progress');
+
+      function updateScrollProgress() {
+        const scrollTop = window.scrollY;
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        if (progressBar) {
+          progressBar.style.width = `${Math.min(100, (scrollTop / maxScroll) * 100)}%`;
+        }
+      }
+
+      window.addEventListener('scroll', () => requestAnimationFrame(updateScrollProgress), { passive: true });
+      window.addEventListener('resize', () => requestAnimationFrame(updateScrollProgress), { passive: true });
+      window.addEventListener('fh:splash-complete', () => requestAnimationFrame(updateScrollProgress), { once: true });
+      updateScrollProgress();
+
+      const credits = document.getElementById('fh-footer-credits') as HTMLDetailsElement | null;
+      if (credits) {
+        document.addEventListener('click', (event) => {
+          if (credits.open && !credits.contains(event.target as Node)) {
+            credits.open = false;
+          }
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && credits.open) {
+            credits.open = false;
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

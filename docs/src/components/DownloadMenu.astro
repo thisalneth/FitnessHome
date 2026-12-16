@@ -1,0 +1,242 @@
+---
+import {
+  DEMO_DOWNLOAD_URL,
+  GITHUB_RELEASES_URL,
+  PRODUCTION_DOWNLOAD_URL,
+} from '../lib/siteConfig';
+---
+
+<details class="fh-download-menu" data-download-menu data-reveal="cta">
+  <summary class="fh-btn-ghost fh-download-trigger">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+    <span>Download</span>
+    <svg
+      class="fh-download-chevron"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="6 9 12 15 18 9" />
+    </svg>
+  </summary>
+
+  <div class="fh-download-panel" role="menu" aria-label="Download FitnessHome packages">
+    <a
+      class="fh-download-option fh-download-option-primary"
+      href={DEMO_DOWNLOAD_URL}
+      role="menuitem"
+      download
+    >
+      <div class="fh-download-option-head">
+        <strong>Portable Demo (SQLite)</strong>
+        <span class="fh-download-badge">Recommended</span>
+      </div>
+      <span class="fh-download-option-meta">
+        Windows x64 &middot; Self-contained &middot; Unzip &amp; run with demo data
+      </span>
+    </a>
+
+    <a
+      class="fh-download-option"
+      href={PRODUCTION_DOWNLOAD_URL}
+      role="menuitem"
+      download
+    >
+      <div class="fh-download-option-head">
+        <strong>Production Package (SQL Server)</strong>
+      </div>
+      <span class="fh-download-option-meta">
+        Windows x64 &middot; Framework-dependent (.NET 10) + <code>deploy/</code> scripts
+      </span>
+    </a>
+
+    <div class="fh-download-footer">
+      <a href={GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+        All releases &amp; SHA-256 checksums &#8599;
+      </a>
+      <span class="fh-download-hint">Unsigned build: SmartScreen &rarr; More info &rarr; Run anyway</span>
+    </div>
+  </div>
+</details>
+
+<script>
+  document.querySelectorAll<HTMLDetailsElement>('[data-download-menu]').forEach((menu) => {
+    document.addEventListener('click', (event) => {
+      if (menu.open && !menu.contains(event.target as Node)) {
+        menu.open = false;
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        menu.querySelector<HTMLElement>('summary')?.focus();
+      }
+    });
+  });
+</script>
+
+<style>
+  .fh-download-menu {
+    position: relative;
+    display: inline-block;
+  }
+
+  .fh-download-menu[open] {
+    z-index: 40;
+  }
+
+  .fh-download-trigger {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .fh-download-trigger::-webkit-details-marker {
+    display: none;
+  }
+
+  .fh-download-trigger:focus-visible {
+    outline: 2px solid var(--fh-lime);
+    outline-offset: 2px;
+  }
+
+  .fh-download-menu[open] .fh-download-trigger {
+    border-color: var(--fh-lime);
+    background: var(--fh-lime-soft);
+  }
+
+  .fh-download-chevron {
+    transition: transform 180ms ease;
+  }
+
+  .fh-download-menu[open] .fh-download-chevron {
+    transform: rotate(180deg);
+  }
+
+  .fh-download-panel {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 0.6rem);
+    z-index: 40;
+    width: min(370px, calc(100vw - 2.5rem));
+    padding: 0.6rem;
+    border-radius: 12px;
+    border: 1px solid var(--fh-border-strong);
+    background: var(--fh-surface-1);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .fh-download-option {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.72rem 0.85rem;
+    border-radius: 9px;
+    border: 1px solid var(--fh-border);
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--fh-text);
+    text-decoration: none;
+    transition: border-color 160ms ease, background 160ms ease;
+  }
+
+  .fh-download-option-primary {
+    border-color: rgba(161, 210, 0, 0.32);
+    background: rgba(161, 210, 0, 0.06);
+  }
+
+  .fh-download-option:hover,
+  .fh-download-option:focus-visible {
+    border-color: var(--fh-lime);
+    background: var(--fh-lime-soft);
+    outline: none;
+  }
+
+  .fh-download-option-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+    line-height: 1.25;
+  }
+
+  .fh-download-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: var(--fh-lime);
+    color: #050505;
+    font-family: var(--fh-font-ui);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+  }
+
+  .fh-download-option-meta {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--fh-text-secondary);
+  }
+
+  .fh-download-option-meta code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.92em;
+    color: var(--fh-text);
+  }
+
+  .fh-download-footer {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.45rem 0.4rem 0.15rem;
+    border-top: 1px solid var(--fh-border);
+    font-size: 0.76rem;
+  }
+
+  .fh-download-footer a {
+    color: var(--fh-text);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  .fh-download-footer a:hover,
+  .fh-download-footer a:focus-visible {
+    color: var(--fh-lime);
+  }
+
+  .fh-download-hint {
+    color: var(--fh-text-muted);
+    font-size: 0.72rem;
+    line-height: 1.35;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fh-download-chevron,
+    .fh-download-option {
+      transition: none;
+    }
+  }
+</style>

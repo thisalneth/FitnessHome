@@ -185,6 +185,8 @@ publish/
 # Note: Comment the next line if you want to checkin your web deploy settings,
 # but database connection strings (with potential passwords) will be unencrypted
 *.pubxml
+!src/FitnessHome.Desktop/Properties/PublishProfiles/Demo-win-x64.pubxml
+!src/FitnessHome.Desktop/Properties/PublishProfiles/Production-win-x64.pubxml
 *.publishproj
 
 # Microsoft Azure Web App publish settings. Comment the next line if you want to
@@ -361,3 +363,36 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Astro + Starlight documentation build output (GitHub Pages publishes docs/dist from CI)
+docs/dist/
+docs/.astro/
+
+# Local environment, secrets, and encrypted credential files
+.env
+.env.*
+!.env.example
+appsettings.Production.json
+appsettings.*.local.json
+secrets.json
+*.dat
+
+# Database backups and local SQLite files
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+
+# Local publish and release artifacts
+artifacts/
+
+# Node and package manager debug logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS and IDE metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/

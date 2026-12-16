@@ -1,0 +1,12 @@
+---
+import Search from '@astrojs/starlight/components/Search.astro';
+import GlassNavbar from './GlassNavbar.astro';
+import ScrollRevealController from './ScrollRevealController';
+
+const currentPath = Astro.url.pathname;
+---
+
+<GlassNavbar currentPath={currentPath} includeSearchSlot={true}>
+  <Search slot="search" />
+</GlassNavbar>
+<ScrollRevealController client:load scopeSelector=".sl-markdown-content" mode="docs" />

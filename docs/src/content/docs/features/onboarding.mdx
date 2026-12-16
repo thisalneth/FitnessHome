@@ -1,0 +1,38 @@
+---
+title: Onboarding and authentication
+description: Splash startup health checks, Remember Me DPAPI sessions, Argon2id sign-in, and 3-step member self-registration.
+---
+
+import ScreenshotFigure from '../../../components/ScreenshotFigure.astro';
+import loginShot from '../../../../images/onboarding-login.png';
+import registerPaymentShot from '../../../../images/onboarding-register-payment.png';
+
+Onboarding handles first-time startup, returning sessions, sign-in security, and atomic new-member sign-up.
+
+## Splash startup and session restore
+
+`Splash` verifies database connectivity and schema state asynchronously without blocking the UI thread, using provider-aware messages for both **SQL Server** (`Development` / `Production`) and **SQLite** (`Demo`). In `Demo` and `Development` modes, it initializes the schema and seeds demo accounts automatically. If a valid DPAPI-encrypted token exists at `%LocalAppData%\FitnessHome\session.dat`, `AuthService.TryRestoreSessionAsync` restores the user straight into their role workspace.
+
+<ScreenshotFigure
+  src={loginShot}
+  alt="FitnessHome Login screen with email and password fields, Remember me toggle, and password visibility icon"
+  caption="Login screen showing the E-mail and Password fields, clickable password visibility eye icon, lime Remember me checkbox, and SIGN IN button."
+/>
+
+## Sign-in protections
+
+- **Argon2id hashing:** Passwords verify against OWASP Argon2id hashes (`19 MiB`, 3 iterations). Legacy PBKDF2-SHA512 hashes still verify and upgrade automatically to Argon2id on sign-in.
+- **Anti-enumeration and timing guard:** Unknown emails execute a constant-work dummy verification and return the same generic invalid-credentials message as wrong passwords.
+- **Lockout and account status:** Five consecutive failed sign-in attempts lock the account for 15 minutes (`AccountLocked`). Accounts disabled by an Administrator are rejected immediately (`AccountDisabled`).
+
+## Three-step member self-registration
+
+1. **Applicant details (`Register`):** Validates name, birthday (minimum age 14), optional Sri Lankan NIC (12-digit or legacy 9-digit `V`/`X`), gender, email, 10-digit phone, address, live password policy indicators, and emergency contact. Checks email and NIC availability across all roles before advancing.
+2. **Plan selection (`Register/Membership`):** Displays cached membership tiers (`Basic`, `Individual`, `Couple`, `Premium`, `Family`, `VIP`) three at a time while preserving selection across pages.
+3. **Payment (`Register/Payment`):** Auto-detects Visa and MasterCard prefixes, validates Luhn checksums and future expiry dates, calculates `MonthlyFee + AdmissionFeeLkr` authoritatively on the server, and commits Member, Account, 24-member Group placement, PaymentTransaction, PlanPurchase, and DPAPI session atomically inside a `Serializable` transaction. In Development builds, a **Use a demo card** link below the card fields fills any simulated test card in one click.
+
+<ScreenshotFigure
+  src={registerPaymentShot}
+  alt="Registration step 3 payment screen showing Visa card fields, demo card picker, and LKR fee breakdown"
+  caption="Registration step 3 (COMPLETE YOUR PAYMENT) displaying the 2,700 LKR admission fee, 4,500 LKR Individual plan fee, 7,200 LKR total, Visa card entry, and the Development Use a demo card link."
+/>

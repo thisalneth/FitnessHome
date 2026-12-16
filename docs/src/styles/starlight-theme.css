@@ -1,0 +1,69 @@
+/* Align Starlight docs chrome with FitnessHome obsidian and lime design tokens */
+html.lenis {
+  scroll-behavior: auto;
+}
+
+:root,
+[data-theme='dark'] {
+  --sl-font: var(--fh-font-body);
+  --sl-color-accent-low: #232d06;
+  --sl-color-accent: #a1d200;
+  --sl-color-accent-high: #d7f56b;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #ececec;
+  --sl-color-gray-2: #c4c4c4;
+  --sl-color-gray-3: #8e8e8e;
+  --sl-color-gray-4: #4f4f4f;
+  --sl-color-gray-5: #252525;
+  --sl-color-gray-6: #141414;
+  --sl-color-black: #0d0d0d;
+  --sl-color-bg: #0d0d0d;
+  --sl-color-bg-nav: rgba(13, 13, 13, 0.86);
+  --sl-color-bg-sidebar: #080808;
+  --sl-color-hairline-light: rgba(255, 255, 255, 0.08);
+  --sl-color-hairline-shade: rgba(255, 255, 255, 0.08);
+  --sl-nav-height: var(--fh-nav-height);
+}
+
+header.header {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: none;
+  padding: 0;
+  pointer-events: none;
+}
+
+header.header:has(.fh-nav[data-menu-active='true']) {
+  z-index: 70;
+}
+
+body:has(.fh-nav[data-menu-active='true']) starlight-menu-button {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3 {
+  font-family: var(--fh-font-display);
+  letter-spacing: 0.01em;
+}
+
+.sl-markdown-content a {
+  color: var(--fh-lime);
+}
+
+.sl-markdown-content a:hover {
+  color: var(--fh-lime-hover);
+}
+
+@media (max-width: 50rem) {
+  starlight-menu-button button {
+    inset-inline-end: 1rem;
+  }
+
+  [data-has-sidebar] .fh-nav-inner {
+    padding-right: 4rem;
+  }
+}

@@ -1,0 +1,9 @@
+@layer starlight.base, starlight.reset, starlight.core, starlight.content, starlight.components, starlight.utils, theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme {
+  --color-accent: #c7f36b;
+  --color-brand-black: #050505;
+  --font-sans: var(--fh-font-body);
+}

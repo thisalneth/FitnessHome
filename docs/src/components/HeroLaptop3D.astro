@@ -1,0 +1,683 @@
+---
+import assessmentsPreview from '../assets/images/assessments-preview.png';
+
+interface Props {
+  base: string;
+}
+
+const { base } = Astro.props;
+const modelUrl = `${base}/models/macbook-rigged.glb`;
+const screenUrl = `${base}/images/hero-screen.webp`;
+---
+
+<div
+  class="fh-hero-3d"
+  id="fh-hero-3d"
+  data-model-url={modelUrl}
+  data-screen-url={screenUrl}
+>
+  <div class="fh-hero-3d-glow" aria-hidden="true"></div>
+  <canvas
+    class="fh-hero-3d-canvas"
+    id="fh-hero-3d-canvas"
+    role="img"
+    aria-label="3D laptop displaying the FitnessHome trainer assessments workspace with BMR, TDEE, BFP, and LBM metrics"
+  ></canvas>
+  <img
+    class="fh-hero-3d-fallback"
+    id="fh-hero-3d-fallback"
+    src={assessmentsPreview.src}
+    alt="FitnessHome trainer assessments workspace showing BMR, TDEE, BFP, and LBM metrics"
+    width={assessmentsPreview.width}
+    height={assessmentsPreview.height}
+    data-reveal-media-inner
+    hidden
+  />
+</div>
+
+<script>
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+  import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+  import { getLandingLoader } from '../lib/landingLoader';
+
+  const FALLBACK_MODEL_BYTES = 965280;
+  const LID = { OPEN_X: 0.2, CLOSED_X: 1.94 } as const;
+  const SEAT = {
+    HINGE_Y: -0.5,
+    HINGE_Z: -12.2,
+    SCREEN_BOTTOM_Y: 1.25,
+    SCREEN_BOTTOM_Z: -13.2,
+    TARGET_Y: 0.7,
+  } as const;
+  const FIT_SIZE = 4.2;
+
+  function easeOutCubic(t: number): number {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function easeInOutCubic(t: number): number {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function clamp01(v: number): number {
+    return v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+
+  function buildStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x050507);
+
+    const addPanel = (
+      colorHex: number,
+      intensity: number,
+      position: [number, number, number],
+      rotation: [number, number, number],
+      scale: [number, number]
+    ) => {
+      const color = new THREE.Color(colorHex).multiplyScalar(intensity);
+      const geo = new THREE.PlaneGeometry(scale[0], scale[1]);
+      const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(position[0], position[1], position[2]);
+      mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+      envScene.add(mesh);
+    };
+
+    // Dark studio with balanced reflection streaks tailored for Space Black aluminum.
+    addPanel(0xffe7d2, 1.45, [0, 3.5, 6], [-0.3, 0, 0], [10, 5]);
+    addPanel(0xdde7ff, 2.4, [0, 6, -3], [Math.PI / 2.2, 0, 0], [15, 1.8]);
+    addPanel(0xffffff, 1.85, [-3.6, 1, 6.5], [0, 0, 0], [1.4, 9]);
+    addPanel(0xeef3ff, 1.75, [3.6, 1, 6.5], [0, 0, 0], [1.4, 9]);
+    addPanel(0xa6b7e6, 0.32, [0, -1.2, 8], [0, 0, 0], [20, 12]);
+    addPanel(0xeef3ff, 1.0, [8, 1.2, 2], [0, -Math.PI / 2, 0], [6, 7]);
+    addPanel(0xdce6ff, 0.9, [-8, 1.2, 2], [0, Math.PI / 2, 0], [6, 7]);
+    // Subtle FitnessHome lime rim reflection on the upper back edge.
+    addPanel(0xa1d200, 0.5, [-4.5, 4.5, -5.5], [0.4, 0.5, 0], [6, 1.8]);
+
+    const envRT = pmrem.fromScene(envScene, 0.04);
+    pmrem.dispose();
+
+    envScene.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
+    });
+
+    return envRT.texture;
+  }
+
+  function initHeroLaptop() {
+    const loader = getLandingLoader();
+    const container = document.getElementById('fh-hero-3d');
+    const canvas = document.getElementById('fh-hero-3d-canvas') as HTMLCanvasElement | null;
+    const fallback = document.getElementById('fh-hero-3d-fallback') as HTMLImageElement | null;
+    const heroSection = document.querySelector<HTMLElement>('.fh-hero');
+
+    if (!container || !canvas) {
+      loader.reportStage('model', 1);
+      loader.reportStage('gpu', 1);
+      return;
+    }
+
+    const modelUrl = container.dataset.modelUrl;
+    const screenUrl = container.dataset.screenUrl;
+    if (!modelUrl || !screenUrl) {
+      loader.reportStage('model', 1);
+      loader.reportStage('gpu', 1);
+      return;
+    }
+
+    const showFallback = () => {
+      canvas.style.display = 'none';
+      if (fallback) fallback.hidden = false;
+      loader.reportStage('model', 1);
+
+      const finishFallback = () => loader.reportStage('gpu', 1);
+      if (fallback && typeof fallback.decode === 'function') {
+        Promise.race([
+          fallback.decode().catch(() => {}),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 800)),
+        ]).then(finishFallback);
+      } else {
+        finishFallback();
+      }
+    };
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      showFallback();
+      return;
+    }
+
+    const mobileStackedQuery = window.matchMedia('(max-width: 960px)');
+    const getTargetPixelRatio = () => {
+      const dpr = window.devicePixelRatio || 1;
+      // Supersample to 2x on standard 1x/1.25x desktop monitors for crisp UI text on the 3D screen.
+      const minDesktopDpr = mobileStackedQuery.matches ? 1 : 2;
+      return Math.min(Math.max(dpr, minDesktopDpr), 2);
+    };
+
+    renderer.setPixelRatio(getTargetPixelRatio());
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    scene.environment = buildStudioEnvironment(renderer);
+
+    const BASE_FOV = 30;
+    const CANVAS_SCALE = 1.7; // Matches .fh-hero-3d-canvas inset: -35%, width/height: 170%
+    const camera = new THREE.PerspectiveCamera(BASE_FOV, 4 / 3, 0.1, 100);
+    camera.position.set(0, 0.35, 9.2);
+    camera.lookAt(0, 0, 0);
+
+    // Balanced studio-dark three-point light rig so both chassis edges read cleanly.
+    scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+
+    const keyLight = new THREE.DirectionalLight(0xfff1e0, 1.2);
+    keyLight.position.set(4.5, 8, 6.5);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xd6e2ff, 0.58);
+    fillLight.position.set(-5.5, 4.5, 5.5);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xe6eeff, 1.15);
+    rimLight.position.set(0, 6, -7);
+    scene.add(rimLight);
+
+    const laptopRoot = new THREE.Group();
+    laptopRoot.rotation.order = 'YXZ';
+    scene.add(laptopRoot);
+
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let pivot: THREE.Object3D | null = null;
+    let screenMat: THREE.MeshBasicMaterial | null = null;
+    let seat = {
+      hingeY: SEAT.HINGE_Y,
+      hingeZ: SEAT.HINGE_Z,
+      relY: SEAT.SCREEN_BOTTOM_Y - SEAT.HINGE_Y,
+      relZ: SEAT.SCREEN_BOTTOM_Z - SEAT.HINGE_Z,
+      targetY: SEAT.TARGET_Y,
+      openX: LID.OPEN_X,
+      closedX: LID.CLOSED_X,
+    };
+
+    const setLidState = (openAmount: number, brightness: number) => {
+      if (!pivot || !screenMat) return;
+      const openNow = clamp01(openAmount);
+      const brightNow = clamp01(brightness);
+
+      pivot.rotation.x = seat.closedX + (seat.openX - seat.closedX) * openNow;
+      const theta = pivot.rotation.x;
+      const screenBottomY =
+        seat.hingeY + seat.relY * Math.cos(theta) - seat.relZ * Math.sin(theta);
+      const lift = Math.max(0, seat.targetY - screenBottomY);
+      pivot.position.y = seat.hingeY + lift;
+
+      screenMat.color.setScalar(brightNow);
+    };
+
+    let fittedHalfX = 2.1;
+    let fittedHalfY = 1.4;
+    let fittedHalfZ = 1.55;
+
+    const resize = () => {
+      const width = Math.round(container.clientWidth);
+      const height = Math.round(container.clientHeight);
+      if (width <= 0 || height <= 0) return;
+
+      camera.aspect = width / height;
+
+      // Fit camera tightly enough for a large hero presence while preserving
+      // full clearance around the front aluminum lip and lid during tilt and float.
+      const vFovRad = THREE.MathUtils.degToRad(BASE_FOV);
+      const halfTanV = Math.tan(vFovRad / 2);
+      const halfTanH = halfTanV * camera.aspect;
+
+      const effHy = fittedHalfY * 1.05 + fittedHalfZ * 0.18 + 0.08;
+      const effHx = fittedHalfX * 1.04 + fittedHalfZ * 0.14 + 0.06;
+
+      const distV = effHy / halfTanV + fittedHalfZ * 0.85;
+      const distH = effHx / halfTanH + fittedHalfZ * 0.85;
+      // Expand FOV proportionally to canvas bleed so the laptop's resting size
+      // and perspective stay identical while rotated corners never clip.
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfTanV * CANVAS_SCALE));
+      camera.position.set(0, 0.26, Math.max(distV, distH));
+      camera.lookAt(0, 0, 0);
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(getTargetPixelRatio());
+      renderer.setSize(
+        Math.round(width * CANVAS_SCALE),
+        Math.round(height * CANVAS_SCALE),
+        false
+      );
+    };
+
+    resize();
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(container);
+
+    // Load screen texture and rigged GLB in parallel while reporting byte progress.
+    let modelFraction = 0;
+    let textureFraction = 0;
+
+    const reportModelProgress = () => {
+      loader.reportStage('model', modelFraction * 0.85 + textureFraction * 0.15);
+    };
+
+    const textureLoader = new THREE.TextureLoader();
+    const screenTexturePromise = new Promise<THREE.Texture>((resolve, reject) => {
+      textureLoader.load(
+        screenUrl,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          tex.minFilter = THREE.LinearMipmapNearestFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.generateMipmaps = true;
+          tex.needsUpdate = true;
+          textureFraction = 1;
+          reportModelProgress();
+          resolve(tex);
+        },
+        undefined,
+        reject
+      );
+    });
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+    const modelPromise = gltfLoader.loadAsync(modelUrl, (event) => {
+      const total =
+        event.lengthComputable && event.total > 0 ? event.total : FALLBACK_MODEL_BYTES;
+      modelFraction = Math.min(1, event.loaded / total);
+      reportModelProgress();
+    });
+
+    let introStartMs: number | null = null;
+    const INTRO_DELAY_MS = 180;
+    const INTRO_DURATION_MS = 1850;
+    const CLOSE_DAMP = 10;
+    const OPEN_DAMP = 5.5;
+    const DRAG_SENSITIVITY = 0.006;
+    const DRAG_YAW_LIMIT = 1.05; // ~±60° bounded turntable
+    const DRAG_PITCH_MIN = -0.45;
+    const DRAG_PITCH_MAX = 0.65;
+    const DRAG_DAMP = 14;
+    const RESET_DAMP = 5.2;
+    const SNAP_EPSILON = 0.0005;
+    const INTERACTIVE_CLOSE_THRESHOLD = 0.6;
+
+    // Rest pose: straight front-facing and vertically centered.
+    const REST_YAW = 0;
+    const REST_PITCH = 0.09;
+    const REST_X = 0;
+    const REST_Y = 0.06;
+
+    // Reveal start pose: angled and slightly shifted left before turning front-facing.
+    const INTRO_YAW = -0.34;
+    const INTRO_PITCH = 0.2;
+    const INTRO_X = -0.22;
+
+    const getTargetScrollClose = () => {
+      if (mobileStackedQuery.matches) {
+        const rect = container.getBoundingClientRect();
+        const closeRange = Math.max(220, container.offsetHeight * 0.7);
+        return clamp01((40 - rect.top) / closeRange);
+      }
+
+      const heroHeight = heroSection?.offsetHeight ?? window.innerHeight;
+      const closeRange = Math.max(260, Math.min(520, heroHeight * 0.52));
+      return clamp01(window.scrollY / closeRange);
+    };
+
+    let targetScrollClose = getTargetScrollClose();
+    let currentScrollClose = targetScrollClose;
+    let lastFrameMs: number | null = null;
+
+    let isInView = true;
+    let isVisible = !document.hidden;
+    let splashRevealed = !document.documentElement.hasAttribute('data-page-load');
+    let rafId: number | null = null;
+    let loaded = false;
+
+    let introComplete = false;
+    let isDragging = false;
+    let activePointerId: number | null = null;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let targetUserYaw = 0;
+    let targetUserPitch = 0;
+    let currentUserYaw = 0;
+    let currentUserPitch = 0;
+    let dragMix = 0;
+
+    const canInteract = () =>
+      loaded && !prefersReduced && introComplete && currentScrollClose < INTERACTIVE_CLOSE_THRESHOLD;
+
+    const syncInteractiveClass = () => {
+      container.classList.toggle('is-interactive', canInteract());
+    };
+
+    const endDrag = (pointerId?: number) => {
+      if (!isDragging) return;
+      if (pointerId !== undefined && activePointerId !== null && pointerId !== activePointerId) {
+        return;
+      }
+
+      const capturedId = activePointerId;
+      isDragging = false;
+      activePointerId = null;
+      targetUserYaw = 0;
+      targetUserPitch = 0;
+      container.classList.remove('is-dragging');
+
+      if (capturedId !== null) {
+        try {
+          if (container.hasPointerCapture(capturedId)) {
+            container.releasePointerCapture(capturedId);
+          }
+        } catch {
+          // Ignore if capture was already released by the browser.
+        }
+      }
+    };
+
+    container.addEventListener('pointerdown', (event) => {
+      if (!canInteract()) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (activePointerId !== null) return;
+
+      isDragging = true;
+      activePointerId = event.pointerId;
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      container.classList.add('is-dragging');
+
+      try {
+        container.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore capture errors on synthetic pointer events.
+      }
+    });
+
+    container.addEventListener('pointermove', (event) => {
+      if (!isDragging || event.pointerId !== activePointerId) return;
+
+      const dx = event.clientX - lastPointerX;
+      const dy = event.clientY - lastPointerY;
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+
+      targetUserYaw = THREE.MathUtils.clamp(
+        targetUserYaw + dx * DRAG_SENSITIVITY,
+        -DRAG_YAW_LIMIT,
+        DRAG_YAW_LIMIT
+      );
+      targetUserPitch = THREE.MathUtils.clamp(
+        targetUserPitch + dy * DRAG_SENSITIVITY,
+        DRAG_PITCH_MIN,
+        DRAG_PITCH_MAX
+      );
+    });
+
+    container.addEventListener('pointerup', (event) => endDrag(event.pointerId));
+    container.addEventListener('pointercancel', (event) => endDrag(event.pointerId));
+    container.addEventListener('lostpointercapture', (event) => endDrag(event.pointerId));
+    window.addEventListener('blur', () => endDrag());
+
+    const renderFrame = (now: number) => {
+      rafId = null;
+      if (!loaded || !isInView || !isVisible) {
+        lastFrameMs = null;
+        return;
+      }
+
+      if (prefersReduced) {
+        setLidState(1, 1);
+        laptopRoot.rotation.set(REST_PITCH, REST_YAW, 0);
+        laptopRoot.position.set(REST_X, REST_Y, 0);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      if (introStartMs === null) {
+        introStartMs = now + INTRO_DELAY_MS;
+      }
+
+      const rawDt = lastFrameMs === null ? 0.016 : (now - lastFrameMs) / 1000;
+      lastFrameMs = now;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+
+      const elapsed = Math.max(0, now - introStartMs);
+      const rawProgress = clamp01(elapsed / INTRO_DURATION_MS);
+      const lidProgress = easeInOutCubic(rawProgress);
+      const poseProgress = easeOutCubic(rawProgress);
+
+      if (!introComplete && rawProgress >= 1) {
+        introComplete = true;
+      }
+
+      // Scroll down closes the lid crisply; scrolling back to the top reopens it smoothly.
+      targetScrollClose = getTargetScrollClose();
+      const dampSpeed = targetScrollClose > currentScrollClose ? CLOSE_DAMP : OPEN_DAMP;
+      currentScrollClose +=
+        (targetScrollClose - currentScrollClose) * (1 - Math.exp(-dampSpeed * dt));
+
+      if (!isDragging && currentScrollClose >= INTERACTIVE_CLOSE_THRESHOLD) {
+        targetUserYaw = 0;
+        targetUserPitch = 0;
+      }
+      syncInteractiveClass();
+
+      const rotDamp = isDragging ? DRAG_DAMP : RESET_DAMP;
+      const rotAlpha = 1 - Math.exp(-rotDamp * dt);
+      currentUserYaw += (targetUserYaw - currentUserYaw) * rotAlpha;
+      currentUserPitch += (targetUserPitch - currentUserPitch) * rotAlpha;
+
+      if (!isDragging && Math.abs(currentUserYaw) < SNAP_EPSILON) {
+        currentUserYaw = 0;
+      }
+      if (!isDragging && Math.abs(currentUserPitch) < SNAP_EPSILON) {
+        currentUserPitch = 0;
+      }
+
+      const mixTarget = isDragging ? 1 : 0;
+      dragMix += (mixTarget - dragMix) * (1 - Math.exp(-8 * dt));
+      if (!isDragging && dragMix < SNAP_EPSILON) {
+        dragMix = 0;
+      }
+
+      const effectiveOpen = lidProgress * (1 - currentScrollClose);
+      const screenBrightness = easeOutCubic(clamp01((effectiveOpen - 0.2) / 0.55));
+      setLidState(effectiveOpen, screenBrightness);
+
+      const baseYaw = INTRO_YAW + (REST_YAW - INTRO_YAW) * poseProgress;
+      const basePitch = INTRO_PITCH + (REST_PITCH - INTRO_PITCH) * poseProgress;
+      const baseX = INTRO_X + (REST_X - INTRO_X) * poseProgress;
+
+      const scrollPitch = currentScrollClose * 0.1;
+      const floatY =
+        Math.sin(now * 0.0014) * 0.035 * poseProgress * (1 - currentScrollClose) * (1 - dragMix);
+
+      laptopRoot.rotation.y = baseYaw + currentUserYaw;
+      laptopRoot.rotation.x = basePitch + scrollPitch + currentUserPitch;
+      laptopRoot.position.set(baseX, REST_Y + floatY, 0);
+
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    const startLoop = () => {
+      if (loaded && splashRevealed && isInView && isVisible && rafId === null) {
+        lastFrameMs = null;
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+
+    loader.onReveal(() => {
+      splashRevealed = true;
+      startLoop();
+    });
+
+    window.addEventListener(
+      'scroll',
+      () => {
+        targetScrollClose = getTargetScrollClose();
+        if (!isInView && targetScrollClose >= 0.99) {
+          currentScrollClose = 1;
+        }
+      },
+      { passive: true }
+    );
+
+    const visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        isInView = entries[0]?.isIntersecting ?? true;
+        targetScrollClose = getTargetScrollClose();
+        if (isInView) {
+          startLoop();
+        } else {
+          if (targetScrollClose >= 0.99) {
+            currentScrollClose = 1;
+          }
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+          lastFrameMs = null;
+        }
+      },
+      { threshold: 0.02 }
+    );
+    visibilityObserver.observe(container);
+
+    document.addEventListener('visibilitychange', () => {
+      isVisible = !document.hidden;
+      if (isVisible) {
+        startLoop();
+      } else {
+        endDrag();
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        lastFrameMs = null;
+      }
+    });
+
+    Promise.all([modelPromise, screenTexturePromise])
+      .then(([gltf, screenTexture]) => {
+        const model = gltf.scene;
+        const foundPivot = model.getObjectByName('LidPivot');
+        const screenMesh = model.getObjectByName('Screen') as THREE.Mesh | undefined;
+
+        if (!foundPivot || !screenMesh?.isMesh) {
+          showFallback();
+          return;
+        }
+
+        pivot = foundPivot;
+        screenMat = new THREE.MeshBasicMaterial({
+          color: 0x000000,
+          map: screenTexture,
+          toneMapped: false,
+        });
+        screenMesh.material = screenMat;
+
+        model.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => {
+              if (m && 'envMapIntensity' in m) {
+                (m as THREE.MeshStandardMaterial).envMapIntensity = 0.9;
+              }
+            });
+          }
+        });
+
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const scale = FIT_SIZE / maxDim;
+
+        fittedHalfX = (size.x * scale) / 2;
+        fittedHalfY = (size.y * scale) / 2;
+        fittedHalfZ = (size.z * scale) / 2;
+        resize();
+
+        const extras = pivot.userData as Record<string, number>;
+        const hingeY = pivot.position.y;
+        const hingeZ = pivot.position.z;
+        seat = {
+          hingeY,
+          hingeZ,
+          relY: (extras.screenBottomY ?? SEAT.SCREEN_BOTTOM_Y) - hingeY,
+          relZ: (extras.screenBottomZ ?? SEAT.SCREEN_BOTTOM_Z) - hingeZ,
+          targetY: extras.seatTargetY ?? SEAT.TARGET_Y,
+          openX: Math.max(LID.OPEN_X, extras.lidOpenX ?? LID.OPEN_X),
+          closedX: extras.lidClosedX ?? LID.CLOSED_X,
+        };
+
+        const fitGroup = new THREE.Group();
+        fitGroup.scale.setScalar(scale);
+        model.position.set(-center.x, -center.y, -center.z);
+        fitGroup.add(model);
+        laptopRoot.add(fitGroup);
+
+        targetScrollClose = getTargetScrollClose();
+        currentScrollClose = targetScrollClose;
+
+        // Start closed and angled slightly left before the first painted frame.
+        setLidState(prefersReduced ? 1 : 0, prefersReduced ? 1 : 0);
+        laptopRoot.rotation.set(
+          prefersReduced ? REST_PITCH : INTRO_PITCH,
+          prefersReduced ? REST_YAW : INTRO_YAW,
+          0
+        );
+        laptopRoot.position.set(prefersReduced ? REST_X : INTRO_X, REST_Y, 0);
+
+        // Pre-warm shaders and paint frame 0 behind the splash before signaling GPU readiness.
+        renderer.compile(scene, camera);
+        renderer.render(scene, camera);
+
+        modelFraction = 1;
+        textureFraction = 1;
+        reportModelProgress();
+
+        loaded = true;
+        container.classList.add('is-ready');
+
+        if (document.hidden) {
+          loader.reportStage('gpu', 1);
+        } else {
+          requestAnimationFrame(() => loader.reportStage('gpu', 1));
+        }
+
+        startLoop();
+      })
+      .catch(() => {
+        showFallback();
+      });
+  }
+
+  initHeroLaptop();
+</script>

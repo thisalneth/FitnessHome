@@ -1,0 +1,37 @@
+:root {
+  --fh-black: #000000;
+  --fh-canvas: #0d0d0d;
+  --fh-surface-1: #181818;
+  --fh-surface-2: #252525;
+  --fh-surface-3: #2f2f2f;
+  --fh-glass: rgba(13, 13, 13, 0.48);
+  --fh-glass-strong: rgba(10, 10, 10, 0.94);
+  --fh-border: rgba(255, 255, 255, 0.1);
+  --fh-border-strong: rgba(255, 255, 255, 0.18);
+
+  --fh-lime: #a1d200;
+  --fh-lime-hover: #abdc0c;
+  --fh-lime-soft: rgba(161, 210, 0, 0.14);
+  --fh-purple: #7657ff;
+  --fh-purple-bg: #2e2c39;
+  --fh-emerald: #15b392;
+  --fh-emerald-bg: #233330;
+  --fh-coral: #ff5757;
+  --fh-coral-bg: #3f2b2b;
+  --fh-blue: #3b82f6;
+
+  --fh-text: #ffffff;
+  --fh-text-secondary: #cccccc;
+  --fh-text-muted: #949494;
+
+  --fh-font-display: 'Rajdhani', system-ui, sans-serif;
+  --fh-font-body: 'Geist', system-ui, sans-serif;
+  --fh-font-ui: 'Geist', system-ui, sans-serif;
+  --fh-nav-height: 84px;
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --fh-nav-height: 60px;
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "profiles": {
+    "FitnessHome (SQLite)": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Demo"
+      }
+    },
+    "FitnessHome (SQL Server - Windows Auth)": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "FITNESSHOME_Database__Provider": "SqlServer",
+        "FITNESSHOME_Database__Server": ".\\SQLEXPRESS",
+        "FITNESSHOME_Database__Database": "fitness-home",
+        "FITNESSHOME_Database__AuthMode": "Windows"
+      }
+    },
+    "FitnessHome (SQL Server - Docker)": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "FITNESSHOME_Database__Provider": "SqlServer",
+        "FITNESSHOME_Database__Server": "127.0.0.1,1433",
+        "FITNESSHOME_Database__Database": "fitness-home",
+        "FITNESSHOME_Database__AuthMode": "Sql",
+        "FITNESSHOME_Database__CredentialsFilePath": "%LocalAppData%\\FitnessHome\\db-credentials.dev.dat"
+      }
+    }
+  }
+}
