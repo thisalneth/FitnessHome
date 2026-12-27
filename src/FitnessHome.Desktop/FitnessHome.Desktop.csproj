@@ -11,6 +11,7 @@
     <ApplicationDefaultFont>Microsoft Sans Serif, 8.25pt</ApplicationDefaultFont>
     <ApplicationHighDpiMode>DpiUnaware</ApplicationHighDpiMode>
     <ApplicationIcon>Resources\images\icon.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
     <AssemblyTitle>FitnessHome</AssemblyTitle>
     <AssemblyVersion>2.0.0.0</AssemblyVersion>
@@ -73,6 +74,10 @@
     <None Update="Resources\fonts\*.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\images\icon.ico" LogicalName="fitness_home.AppIcon.ico" />
   </ItemGroup>
 
   <ItemGroup>

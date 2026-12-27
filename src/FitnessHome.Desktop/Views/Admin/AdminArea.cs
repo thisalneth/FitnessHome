@@ -41,6 +41,7 @@ namespace fitness_home.Views.Admin
         public AdminArea()
         {
             InitializeComponent();
+            DesignModeHelper.ApplyAppIcon(this);
         }
 
         [ActivatorUtilitiesConstructor]

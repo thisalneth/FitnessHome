@@ -33,4 +33,4 @@ dotnet publish src\FitnessHome.Desktop\FitnessHome.Desktop.csproj -c Release -o 
 
 `Setup-SqlExpress.ps1` creates the local `FitnessHomeUsers` group, grants only `db_datareader` and `db_datawriter`, writes `%ProgramData%\FitnessHome\appsettings.json` with `EnableSimulatedCards: false` for production, and locks directory ACLs to `Administrators` and `FitnessHomeUsers`.
 
-> **Pre-built package:** You can also download `FitnessHome-Production-win-x64.zip` from GitHub Releases (framework-dependent `.NET 10`, includes `appsettings.json` defaulted to `.\SQLEXPRESS` and the full `deploy/` folder).
+> **Pre-built installer:** You can also install **`FitnessHome-Production-Setup-win-x64.exe`** from GitHub Releases (framework-dependent `.NET 10`, installs to `C:\Program Files\FitnessHome`, preserves `appsettings.json` on upgrades, and bundles the full `deploy/` folder).

@@ -38,6 +38,7 @@ namespace fitness_home.Views.Trainer
         public TrainerArea()
         {
             InitializeComponent();
+            DesignModeHelper.ApplyAppIcon(this);
         }
 
         [ActivatorUtilitiesConstructor]

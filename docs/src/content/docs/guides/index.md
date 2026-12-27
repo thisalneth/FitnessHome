@@ -7,7 +7,7 @@ FitnessHome is a Windows desktop gym management application built on .NET 10, Wi
 
 ## Where to start
 
-1. **Instant portable demo (zero setup):** Download `FitnessHome-Demo-win-x64.zip` from GitHub Releases, unzip, and run `FitnessHome.Desktop.exe` — or launch the **`FitnessHome (SQLite)`** profile in Visual Studio.
+1. **Instant demo (zero setup):** Run the branded **`FitnessHome-Demo-Setup-win-x64.exe`** installer (no admin rights needed, creates Desktop & Start Menu shortcuts) or grab the portable **`FitnessHome-Demo-Portable-win-x64.zip`** from GitHub Releases — or launch the **`FitnessHome (SQLite)`** profile in Visual Studio.
 2. **Running from source with SQL Server or Docker:** Follow the [Local development guide](/guides/local-development/) to switch between the three Visual Studio launch profiles (`FitnessHome (SQLite)`, `FitnessHome (SQL Server - Windows Auth)`, and `FitnessHome (SQL Server - Docker)`) — or read [Docker SQL Server](/guides/docker-sql-server/) for container setup.
 3. **Exploring demo workspaces:** Check [Demo accounts and test cards](/guides/demo-accounts/) for the seeded **FitnessHome Member**, **FitnessHome Trainer**, and **FitnessHome Admin** logins, plus simulated Visa/MasterCard test numbers.
 4. **Reviewing every implemented screen:** Browse the [Feature overview](/features/) for detailed guides covering Onboarding, Member, Trainer, and Administrator portals.

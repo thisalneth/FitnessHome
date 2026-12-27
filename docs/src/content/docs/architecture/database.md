@@ -45,7 +45,7 @@ All 16 tables are configured in `src/FitnessHome.Infrastructure/Persistence/Conf
 
 ## Opt-in SQLite Demo / Portable mode
 
-FitnessHome keeps **SQL Server Express (`.\SQLEXPRESS`)** as its production default and never silently falls back from SQL Server to SQLite. When explicitly opted in (`Database:Provider = "Sqlite"` via `appsettings.Demo.json`, the `FitnessHome (SQLite)` VS profile, or the portable `FitnessHome-Demo-win-x64.zip` release):
+FitnessHome keeps **SQL Server Express (`.\SQLEXPRESS`)** as its production default and never silently falls back from SQL Server to SQLite. When explicitly opted in (`Database:Provider = "Sqlite"` via `appsettings.Demo.json`, the `FitnessHome (SQLite)` VS profile, or the `FitnessHome-Demo-Setup-win-x64.exe` / `FitnessHome-Demo-Portable-win-x64.zip` release):
 
 - `ConnectionStringProvider` builds a SQLite connection string pointing to `%LocalAppData%\FitnessHome\fitnesshome.demo.db` (creating the parent directory automatically and enabling `Foreign Keys=True`).
 - `DatabaseInitializer` checks schema existence directly against `sqlite_master` (`accounts` table) and calls `EnsureCreatedAsync()` instead of EF Core SQL Server migrations.

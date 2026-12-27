@@ -25,7 +25,7 @@ Invoke-Main {
     }
 
     $publishDir = Join-Path $root 'demo-win-x64'
-    $zipPath = Join-Path $root 'FitnessHome-Demo-win-x64.zip'
+    $zipPath = Join-Path $root 'FitnessHome-Demo-Portable-win-x64.zip'
     $csproj = Join-Path $script:DesktopProject 'FitnessHome.Desktop.csproj'
 
     if (Test-Path $publishDir) {
@@ -63,6 +63,13 @@ Invoke-Main {
         $forbiddenPath = Join-Path $publishDir $forbidden
         if (Test-Path $forbiddenPath) {
             throw "Unexpected file leaked into Demo publish output: $forbiddenPath"
+        }
+    }
+
+    foreach ($locale in @('cs', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pl', 'pt-BR', 'ru', 'tr', 'zh-Hans', 'zh-Hant')) {
+        $localePath = Join-Path $publishDir $locale
+        if (Test-Path $localePath) {
+            throw "Unexpected satellite locale folder in Demo publish output: $localePath"
         }
     }
 

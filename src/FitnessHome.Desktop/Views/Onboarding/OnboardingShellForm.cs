@@ -25,6 +25,7 @@ namespace fitness_home.Views.Onboarding
         public OnboardingShellForm()
         {
             InitializeComponent();
+            DesignModeHelper.ApplyAppIcon(this);
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
             DesignModeHelper.EnableDoubleBuffering(this);
         }

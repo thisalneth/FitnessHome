@@ -37,7 +37,7 @@
   <h4>
     <a href="https://fitnesshome.nethmina.me/" target="_blank">Live docs</a>
     <span> · </span>
-    <a href="https://github.com/thisalneth/fitnesshome/releases/latest/download/FitnessHome-Demo-win-x64.zip">Download Demo (Windows)</a>
+    <a href="https://github.com/thisalneth/fitnesshome/releases/latest/download/FitnessHome-Demo-Setup-win-x64.exe">Download Demo Installer (Windows)</a>
     <span> · </span>
     <a href="#quick-start">Quick start</a>
     <span> · </span>
@@ -79,8 +79,8 @@ It began as a student project built by the **17th Batch of the Diploma in Inform
 
 No .NET SDK, no SQL Server, and no Docker required (Windows 10/11 x64 only):
 
-1. Download **[`FitnessHome-Demo-win-x64.zip`](https://github.com/thisalneth/fitnesshome/releases/latest/download/FitnessHome-Demo-win-x64.zip)** from [GitHub Releases](https://github.com/thisalneth/fitnesshome/releases/latest) *(or grab it from [fitnesshome.nethmina.me](https://fitnesshome.nethmina.me/))*.
-2. Unzip the folder and double-click **`FitnessHome.Desktop.exe`**.
+1. Download and run **[`FitnessHome-Demo-Setup-win-x64.exe`](https://github.com/thisalneth/fitnesshome/releases/latest/download/FitnessHome-Demo-Setup-win-x64.exe)** from [GitHub Releases](https://github.com/thisalneth/fitnesshome/releases/latest) *(branded dark Inno Setup installer — installs per-user with no admin prompt, creates Start Menu & optional Desktop shortcuts — or grab the portable [`FitnessHome-Demo-Portable-win-x64.zip`](https://github.com/thisalneth/fitnesshome/releases/latest/download/FitnessHome-Demo-Portable-win-x64.zip) if you prefer not to install)*.
+2. Launch **FitnessHome Demo** from the installer finish screen, Start Menu, or Desktop shortcut.
    - *Unsigned build note:* If Windows SmartScreen appears once, click **More info → Run anyway**.
 3. Sign in with any [demo account below](#demo-logins--simulated-cards).
 
@@ -126,7 +126,7 @@ Remove-Item "$env:LocalAppData\FitnessHome\fitnesshome.demo.db" -ErrorAction Sil
 
 | Mode | Database & Auth | How it's selected | Best for |
 | --- | --- | --- | --- |
-| **Portable Demo (ZIP)** | SQLite (`%LocalAppData%\FitnessHome\fitnesshome.demo.db`) | `FitnessHome-Demo-win-x64.zip` (`appsettings.Demo.json` mapped to `appsettings.json`) | Recruiters & zero-setup Windows evaluation |
+| **Demo Installer (.exe) / Portable ZIP** | SQLite (`%LocalAppData%\FitnessHome\fitnesshome.demo.db`) | `FitnessHome-Demo-Setup-win-x64.exe` or `FitnessHome-Demo-Portable-win-x64.zip` (`appsettings.Demo.json` mapped to `appsettings.json`) | Recruiters & zero-setup Windows evaluation |
 | **VS / Dev — SQLite** | SQLite (`%LocalAppData%\FitnessHome\fitnesshome.demo.db`) | `FitnessHome (SQLite)` profile (`DOTNET_ENVIRONMENT=Demo`) | Quick UI walkthroughs from source |
 | **VS / Dev — Docker** | SQL Server 2022 (`127.0.0.1,1433`), DPAPI SQL Auth | `FitnessHome (SQL Server - Docker)` profile | Testing `sp_getapplock`, `rowversion`, EF migrations, & SQL Auth |
 | **VS / Dev — Native SQL** | `.\SQLEXPRESS`, Windows Auth | `FitnessHome (SQL Server - Windows Auth)` profile | Devs with local SQL Server Express |
@@ -285,7 +285,7 @@ flowchart LR
 
 ## Production Deployment & Developer Scripts
 
-For real gym deployments, download **[`FitnessHome-Production-win-x64.zip`](https://github.com/thisalneth/fitnesshome/releases/latest/download/FitnessHome-Production-win-x64.zip)** (framework-dependent `.NET 10 Desktop Runtime`, includes `deploy/`) or publish from source, then follow the [Production deployment runbook](docs/src/content/docs/runbooks/deployment.md):
+For real gym deployments, install **[`FitnessHome-Production-Setup-win-x64.exe`](https://github.com/thisalneth/fitnesshome/releases/latest/download/FitnessHome-Production-Setup-win-x64.exe)** (framework-dependent `.NET 10 Desktop Runtime`, installs to `C:\Program Files\FitnessHome`, preserves `appsettings.json` on upgrades, and includes `deploy/`) or publish from source, then follow the [Production deployment runbook](docs/src/content/docs/runbooks/deployment.md):
 
 - **Single-PC:** Default `appsettings.json` (`.\SQLEXPRESS`, Windows Auth) + `.\deploy\Setup-SqlExpress.ps1`.
 - **Multi-PC LAN:** Enable TCP/IP on a fixed port, configure `%ProgramData%\FitnessHome\appsettings.json` on each client with least-privilege SQL Auth via `--configure-db`.
@@ -296,7 +296,8 @@ For real gym deployments, download **[`FitnessHome-Production-win-x64.zip`](http
 | `build` | Restore and build (`-Configuration Release` or `-Both`) | `.\scripts\build.ps1 -Both` |
 | `test` | Run the xUnit suite (`-Filter` for a subset) | `.\scripts\test.ps1` |
 | `verify` | Full gate: NuGet audit, zero-warning Debug, Release, and tests | `.\scripts\verify.ps1` |
-| `publish-demo` | Publish & zip the self-contained SQLite Demo package | `.\scripts\publish-demo.ps1` |
+| `publish-demo` | Publish & zip the self-contained SQLite Demo portable archive | `.\scripts\publish-demo.ps1` |
+| `build-installers` | Publish Demo & Production, build Inno Setup `.exe` installers, portable ZIP & `SHA256SUMS.txt` | `.\scripts\build-installers.ps1` |
 | `setup` | Migrate and seed the SQL Server dev DB headlessly | `.\scripts\setup.ps1` |
 | `audit-packages` | Fail on any known vulnerable NuGet package | `.\scripts\audit-packages.ps1` |
 | `reset-database` | Drop local `[fitness-home]` after typed confirmation | `.\scripts\reset-database.ps1 -Reseed` |

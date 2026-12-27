@@ -38,6 +38,7 @@ namespace fitness_home.Views
         public MemberArea()
         {
             InitializeComponent();
+            DesignModeHelper.ApplyAppIcon(this);
         }
 
         [ActivatorUtilitiesConstructor]

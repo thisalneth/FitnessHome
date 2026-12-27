@@ -34,6 +34,7 @@ namespace fitness_home.Views.Onboarding
         public Splash()
         {
             InitializeComponent();
+            DesignModeHelper.ApplyAppIcon(this);
         }
 
         [ActivatorUtilitiesConstructor]

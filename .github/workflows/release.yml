@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v2.0.0)'
+        description: 'Release tag (e.g. v1.0.0)'
         required: true
         type: string
       prerelease:
@@ -24,14 +24,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build, Package & Publish Windows Release
+  build-and-package:
+    name: Build, Test & Package Windows Installers
     runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      app_version: ${{ steps.meta.outputs.app_version }}
+      app_version_full: ${{ steps.meta.outputs.app_version_full }}
+      installer_artifact_id: ${{ steps.upload_installers.outputs.artifact-id }}
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
       INPUT_TAG: ${{ inputs.tag }}
-      INPUT_PRERELEASE: ${{ inputs.prerelease }}
 
     steps:
       - name: Checkout repository
@@ -57,17 +61,43 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
+      - name: Install Inno Setup 6.7.3 (SHA-256 verified)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe'
+          $expectedHash = '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732'
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+          $actualHash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $expectedHash) {
+            throw "Inno Setup SHA-256 mismatch! Expected $expectedHash, got $actualHash"
+          }
+          $proc = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "Inno Setup install failed with exit code $($proc.ExitCode)."
+          }
+          $innoDir = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6'
+          if (-not (Test-Path (Join-Path $innoDir 'ISCC.exe'))) {
+            throw "ISCC.exe not found in $innoDir"
+          }
+          $innoDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Resolve and validate release tag
         id: meta
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $env:INPUT_TAG } else { $env:GITHUB_REF_NAME }
-          if ([string]::IsNullOrWhiteSpace($tag) -or $tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') {
-            throw "Invalid release tag '$tag'. Expected SemVer format such as v2.0.0 or v2.0.0-beta.1."
+          if ([string]::IsNullOrWhiteSpace($tag) -or $tag -notmatch '^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid release tag '$tag'. Expected SemVer format such as v1.0.0 or v1.0.0-beta.1."
           }
+          $appVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+          $appVersionFull = "$appVersion.0"
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Release tag: $tag"
+          "app_version=$appVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "app_version_full=$appVersionFull" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Release tag: $tag (AppVersion: $appVersion / Full: $appVersionFull)"
 
       - name: Restore solution
         shell: pwsh
@@ -95,46 +125,61 @@ jobs:
           dotnet test FitnessHome.slnx -c Release --no-build --nologo --verbosity normal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Publish and package Demo & Production archives
+      - name: Publish Demo & Production builds, compile Inno Setup installers, and package Portable ZIP
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          APP_VERSION_FULL: ${{ steps.meta.outputs.app_version_full }}
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
-          $demoDir = 'artifacts/demo-win-x64'
-          $prodDir = 'artifacts/prod-win-x64'
-          $releaseDir = 'artifacts/release'
+          $appVersion = $env:APP_VERSION
+          $appVersionFull = $env:APP_VERSION_FULL
+          $demoDir = Join-Path $PWD.ProviderPath 'artifacts/demo-win-x64'
+          $prodDir = Join-Path $PWD.ProviderPath 'artifacts/prod-win-x64'
+          $setupDir = Join-Path $PWD.ProviderPath 'artifacts/unsigned-installers'
+          $zipDir = Join-Path $PWD.ProviderPath 'artifacts/portable-zips'
           $csproj = 'src/FitnessHome.Desktop/FitnessHome.Desktop.csproj'
+          $issScript = 'packaging/inno/FitnessHome.iss'
 
-          foreach ($dir in @($demoDir, $prodDir, $releaseDir)) {
+          foreach ($dir in @($demoDir, $prodDir, $setupDir, $zipDir)) {
             if (Test-Path $dir) {
               Remove-Item -Path $dir -Recurse -Force
             }
           }
-          New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $setupDir, $zipDir -Force | Out-Null
+
+          $forbiddenConfigs = @('appsettings.Demo.json', 'appsettings.Development.json', 'appsettings.Development.local.json')
+          $forbiddenLocales = @('cs', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pl', 'pt-BR', 'ru', 'tr', 'zh-Hans', 'zh-Hant')
 
           # 1. Self-contained Portable Demo (SQLite)
-          dotnet publish $csproj -p:PublishProfile=Demo-win-x64 -o $demoDir --nologo
+          dotnet publish $csproj -p:PublishProfile=Demo-win-x64 -p:AssemblyVersion=$appVersionFull -p:FileVersion=$appVersionFull -o $demoDir --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $demoSettings = Get-Content -Path "$demoDir/appsettings.json" -Raw | ConvertFrom-Json
           if ($demoSettings.Database.Provider -ne 'Sqlite') {
             throw "Demo package Database.Provider must be 'Sqlite', got '$($demoSettings.Database.Provider)'."
           }
-          foreach ($forbidden in @('appsettings.Demo.json', 'appsettings.Development.json', 'appsettings.Development.local.json')) {
+          foreach ($forbidden in $forbiddenConfigs) {
             if (Test-Path "$demoDir/$forbidden") {
               throw "Forbidden file leaked into Demo package: $forbidden"
+            }
+          }
+          foreach ($locale in $forbiddenLocales) {
+            if (Test-Path "$demoDir/$locale") {
+              throw "Unexpected satellite locale folder in Demo package: $locale"
             }
           }
           if (Get-ChildItem -Path $demoDir -Filter '*.pdb' -Recurse) {
             throw 'Unexpected .pdb file found in Demo package.'
           }
 
-          $demoZip = "$releaseDir/FitnessHome-Demo-win-x64.zip"
+          $demoZip = Join-Path $zipDir 'FitnessHome-Demo-Portable-win-x64.zip'
           Compress-Archive -Path "$demoDir/*" -DestinationPath $demoZip -CompressionLevel Optimal -Force
 
           # 2. Framework-dependent Production package (SQL Server Express default + deploy/)
-          dotnet publish $csproj -p:PublishProfile=Production-win-x64 -o $prodDir --nologo
+          dotnet publish $csproj -p:PublishProfile=Production-win-x64 -p:AssemblyVersion=$appVersionFull -p:FileVersion=$appVersionFull -o $prodDir --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $prodSettings = Get-Content -Path "$prodDir/appsettings.json" -Raw | ConvertFrom-Json
@@ -145,9 +190,14 @@ jobs:
           if ($prodSettings.Database.AuthMode -ne 'Windows') {
             throw "Production package Database.AuthMode must be 'Windows', got '$($prodSettings.Database.AuthMode)'."
           }
-          foreach ($forbidden in @('appsettings.Demo.json', 'appsettings.Development.json', 'appsettings.Development.local.json')) {
+          foreach ($forbidden in $forbiddenConfigs) {
             if (Test-Path "$prodDir/$forbidden") {
               throw "Forbidden file leaked into Production package: $forbidden"
+            }
+          }
+          foreach ($locale in $forbiddenLocales) {
+            if (Test-Path "$prodDir/$locale") {
+              throw "Unexpected satellite locale folder in Production package: $locale"
             }
           }
           if (Get-ChildItem -Path $prodDir -Filter '*.pdb' -Recurse) {
@@ -156,34 +206,160 @@ jobs:
 
           Copy-Item -Path 'deploy' -Destination "$prodDir/deploy" -Recurse -Force
 
-          $prodZip = "$releaseDir/FitnessHome-Production-win-x64.zip"
-          Compress-Archive -Path "$prodDir/*" -DestinationPath $prodZip -CompressionLevel Optimal -Force
+          # 3. Compile branded Inno Setup 6.7.3 installers
+          & iscc /Q /DEdition=Demo "/DAppVersion=$appVersion" "/DAppVersionFull=$appVersionFull" "/DPublishDir=$demoDir" "/DOutputDir=$setupDir" $issScript
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          # 3. SHA-256 checksums
-          $checksumLines = foreach ($file in @($demoZip, $prodZip)) {
-            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
-            $name = Split-Path -Leaf $file
-            "$hash  $name"
+          & iscc /Q /DEdition=Production "/DAppVersion=$appVersion" "/DAppVersionFull=$appVersionFull" "/DPublishDir=$prodDir" "/DOutputDir=$setupDir" $issScript
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          foreach ($expected in @("$setupDir/FitnessHome-Demo-Setup-win-x64.exe", "$setupDir/FitnessHome-Production-Setup-win-x64.exe", $demoZip)) {
+            if (-not (Test-Path $expected)) {
+              throw "Expected release artifact missing: $expected"
+            }
           }
-          $checksumPath = Join-Path $PWD.ProviderPath "$releaseDir/SHA256SUMS.txt"
-          [System.IO.File]::WriteAllText($checksumPath, ($checksumLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
-          Get-Content -Path $checksumPath
 
-      - name: Create or update GitHub Release
+      - name: Upload unsigned installers artifact
+        id: upload_installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installers
+          path: |
+            artifacts/unsigned-installers/FitnessHome-Demo-Setup-win-x64.exe
+            artifacts/unsigned-installers/FitnessHome-Production-Setup-win-x64.exe
+          if-no-files-found: error
+
+      - name: Upload Portable Demo ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: portable-zips
+          path: artifacts/portable-zips/FitnessHome-Demo-Portable-win-x64.zip
+          if-no-files-found: error
+
+  sign:
+    name: Code-Sign Installers (SignPath Foundation)
+    needs: build-and-package
+    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Submit installer signing request to SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'fitnesshome' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ needs.build-and-package.outputs.installer_artifact_id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installers
+
+      - name: Upload signed installers artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-installers
+          path: signed-installers/*.exe
+          if-no-files-found: error
+
+  publish-release:
+    name: Generate Checksums & Publish GitHub Release
+    needs: [build-and-package, sign]
+    if: ${{ always() && needs.build-and-package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.build-and-package.outputs.tag }}
+      INPUT_PRERELEASE: ${{ inputs.prerelease }}
+
+    steps:
+      - name: Download signed installers
+        if: ${{ needs.sign.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: signed-installers
+          path: release-assets
+
+      - name: Download unsigned installers
+        if: ${{ needs.sign.result == 'skipped' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: unsigned-installers
+          path: release-assets
+
+      - name: Download Portable Demo ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: portable-zips
+          path: release-assets
+
+      - name: Generate SHA-256 checksums & publish GitHub Release
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
           $tag = $env:RELEASE_TAG
-          $assets = @(
-            'artifacts/release/FitnessHome-Demo-win-x64.zip',
-            'artifacts/release/FitnessHome-Production-win-x64.zip',
-            'artifacts/release/SHA256SUMS.txt'
+          $repo = $env:GH_REPO
+          $assetFiles = @(
+            'release-assets/FitnessHome-Demo-Setup-win-x64.exe',
+            'release-assets/FitnessHome-Production-Setup-win-x64.exe',
+            'release-assets/FitnessHome-Demo-Portable-win-x64.zip'
           )
+
+          foreach ($file in $assetFiles) {
+            if (-not (Test-Path $file)) {
+              throw "Missing release asset: $file"
+            }
+          }
+
+          $checksumLines = foreach ($file in $assetFiles) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path -Leaf $file
+            "$hash  $name"
+          }
+          $checksumPath = Join-Path $PWD.ProviderPath 'release-assets/SHA256SUMS.txt'
+          [System.IO.File]::WriteAllText($checksumPath, ($checksumLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          Get-Content -Path $checksumPath
+
+          $assets = $assetFiles + @('release-assets/SHA256SUMS.txt')
+          $expectedNames = @($assets | ForEach-Object { Split-Path -Leaf $_ })
+
+          $notesContent = @"
+          ## FitnessHome $tag
+
+          Windows desktop gym management application built on **.NET 10**, **Windows Forms**, **EF Core 10**, and **SQL Server Express** (with an opt-in portable **SQLite Demo** mode).
+
+          ### Downloads (Windows 10/11 x64)
+
+          | Package | Best For | Requirements |
+          | --- | --- | --- |
+          | **`FitnessHome-Demo-Setup-win-x64.exe`** *(Recommended)* | Instant demo & evaluation — branded dark installer, per-user (no admin prompt), Start Menu & optional Desktop shortcuts, clean auto-upgrade | Windows 10/11 x64 only (self-contained .NET 10 + SQLite) |
+          | **`FitnessHome-Demo-Portable-win-x64.zip`** | Portable demo without installing — unzip and run `FitnessHome.Desktop.exe` | Windows 10/11 x64 only |
+          | **`FitnessHome-Production-Setup-win-x64.exe`** | Gym workstation deployment — installs to `C:\Program Files\FitnessHome`, preserves `appsettings.json` on upgrades, bundles `deploy/` scripts | .NET 10 Desktop Runtime + SQL Server Express |
+          | **`SHA256SUMS.txt`** | Verify download integrity | PowerShell `Get-FileHash` |
+
+          > **Unsigned build note:** If Windows SmartScreen appears on first run, click **More info -> Run anyway**. You can verify file integrity against `SHA256SUMS.txt`:
+          > ```powershell
+          > Get-FileHash .\FitnessHome-Demo-Setup-win-x64.exe -Algorithm SHA256
+          > ```
+
+          ### Demo Accounts
+
+          | Role | Email | Password |
+          | --- | --- | --- |
+          | **Administrator** | `admin@fitnesshome.local` | `Admin@2026!Demo` |
+          | **Trainer** | `trainer@fitnesshome.local` | `Trainer@2026!Demo` |
+          | **Member** | `member@fitnesshome.local` | `Member@2026!Demo` |
+
+          ### Links
+
+          - **Documentation:** https://fitnesshome.nethmina.me/
+          - **Full Changelog:** https://github.com/$repo/commits/$tag
+          "@
+
+          $notesPath = Join-Path $PWD.ProviderPath 'release-notes.md'
+          [System.IO.File]::WriteAllText($notesPath, $notesContent.Trim() + "`n", [System.Text.UTF8Encoding]::new($false))
 
           $releaseExists = $false
           $previousErrorAction = $ErrorActionPreference
@@ -196,14 +372,32 @@ jobs:
           }
 
           if ($releaseExists) {
-            Write-Host "Release $tag already exists. Updating assets..."
+            Write-Host "Release $tag already exists. Updating assets, notes, and publishing..."
             & gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $existingAssetsJson = & gh release view $tag --json assets
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingAssetsJson)) {
+              $existingAssets = ($existingAssetsJson | ConvertFrom-Json).assets
+              foreach ($oldAsset in $existingAssets) {
+                if ($oldAsset.name -notin $expectedNames) {
+                  Write-Host "Removing stale release asset: $($oldAsset.name)"
+                  & gh release delete-asset $tag $oldAsset.name --yes
+                }
+              }
+            }
+
+            $editArgs = @('release', 'edit', $tag, '--title', "FitnessHome $tag", '--notes-file', $notesPath, '--draft=false')
+            if ($env:INPUT_PRERELEASE -eq 'true' -or $tag -match '-') {
+              $editArgs += '--prerelease'
+            }
+            & gh @editArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           else {
             $ghArgs = @('release', 'create', $tag) + $assets + @(
               '--title', "FitnessHome $tag",
-              '--generate-notes'
+              '--notes-file', $notesPath
             )
 
             if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {

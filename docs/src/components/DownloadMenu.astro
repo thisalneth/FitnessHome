@@ -1,6 +1,7 @@
 ---
 import {
   DEMO_DOWNLOAD_URL,
+  DEMO_PORTABLE_DOWNLOAD_URL,
   GITHUB_RELEASES_URL,
   PRODUCTION_DOWNLOAD_URL,
 } from '../lib/siteConfig';
@@ -48,11 +49,25 @@ import {
       download
     >
       <div class="fh-download-option-head">
-        <strong>Portable Demo (SQLite)</strong>
+        <strong>Demo Installer (.exe)</strong>
         <span class="fh-download-badge">Recommended</span>
       </div>
       <span class="fh-download-option-meta">
-        Windows x64 &middot; Self-contained &middot; Unzip &amp; run with demo data
+        Windows x64 &middot; SQLite &middot; Zero setup &middot; No admin prompt
+      </span>
+    </a>
+
+    <a
+      class="fh-download-option"
+      href={DEMO_PORTABLE_DOWNLOAD_URL}
+      role="menuitem"
+      download
+    >
+      <div class="fh-download-option-head">
+        <strong>Portable Demo (.zip)</strong>
+      </div>
+      <span class="fh-download-option-meta">
+        Windows x64 &middot; Self-contained &middot; Unzip &amp; run without installing
       </span>
     </a>
 
@@ -63,10 +78,10 @@ import {
       download
     >
       <div class="fh-download-option-head">
-        <strong>Production Package (SQL Server)</strong>
+        <strong>Production Installer (.exe)</strong>
       </div>
       <span class="fh-download-option-meta">
-        Windows x64 &middot; Framework-dependent (.NET 10) + <code>deploy/</code> scripts
+        Windows x64 &middot; SQL Server Express (.NET 10) + <code>deploy/</code> scripts
       </span>
     </a>
 
